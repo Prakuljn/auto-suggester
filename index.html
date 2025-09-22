@@ -242,6 +242,38 @@
             font-weight: bold;
         }
 
+        .phrase-suggestion {
+            background: linear-gradient(135deg, #28a745, #20c997) !important;
+            color: white !important;
+            font-weight: 600 !important;
+        }
+
+        .phrase-suggestion:hover {
+            background: linear-gradient(135deg, #218838, #1ea085) !important;
+        }
+
+        .word-suggestion {
+            background: linear-gradient(135deg, #17a2b8, #6f42c1) !important;
+            color: white !important;
+        }
+
+        .word-suggestion:hover {
+            background: linear-gradient(135deg, #138496, #5a32a3) !important;
+        }
+
+        .suggestion-text {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 4px;
+        }
+
+        .suggestion-type {
+            display: block;
+            font-size: 0.8em;
+            opacity: 0.8;
+            font-weight: 400;
+        }
+
         .loading {
             display: flex;
             align-items: center;
@@ -322,10 +354,8 @@
 <body>
     <div class="container">
         <div class="header">
-            <h1>🤖 AI Auto-Complete Assistant</h1>
-            <p>Intelligent word completion and next-word prediction powered by local LLM</p>
+            <h1>AI Auto-Complete Assistant</h1>
         </div>
-
         <div class="controls">
             <div class="model-selector">
                 <label for="modelSelect">Choose AI Model:</label>
@@ -334,27 +364,21 @@
                     <option value="GPT-Neo 125M">GPT-Neo 125M (Fast)</option>
                     <option value="BLOOM-560M">BLOOM-560M (Multilingual)</option>
                 </select>
-            </div>
-            <div class="status disconnected" id="connectionStatus">
-                <div class="status-dot"></div>
-                <span>Connecting...</span>
-            </div>
+            </div>  
         </div>
 
         <div class="input-container">
-            <label for="textInput">Start typing and watch the magic happen:</label>
+            <label for="textInput">Start typing for next suggestion</label>
             <textarea 
                 id="textInput" 
-                placeholder="Type your text here... The AI will suggest word completions and next words in real-time. Press TAB to accept the top suggestion!"
-                autocomplete="off"
+                autocomplete="on"
                 spellcheck="false"
             ></textarea>
         </div>
 
         <div class="suggestions-container">
             <div class="suggestions-header">
-                <h3>💡 AI Suggestions</h3>
-                <span class="hint">Click any suggestion or press TAB for the top one</span>
+                
             </div>
             <div id="suggestions" class="suggestions">
                 <!-- Suggestions will be populated here -->
@@ -364,18 +388,19 @@
         <div class="stats">
             <div class="stat">
                 <div class="stat-value" id="suggestionCount">0</div>
-                <div class="stat-label">Suggestions Made</div>
+         
             </div>
             <div class="stat">
                 <div class="stat-value" id="acceptedCount">0</div>
-                <div class="stat-label">Accepted</div>
+        
             </div>
             <div class="stat">
                 <div class="stat-value" id="responseTime">-</div>
-                <div class="stat-label">Avg Response (ms)</div>
+            
             </div>
         </div>
     </div>
+
 
     <script>
         class AutoCompleteClient {
@@ -386,7 +411,7 @@
                 this.maxReconnectAttempts = 5;
                 this.reconnectDelay = 1000;
                 this.debounceTimer = null;
-                this.debounceDelay = 300; // Reduced for better responsiveness
+                this.debounceDelay = 200; // Optimized for better responsiveness
                 this.stats = {
                     suggestionsMade: 0,
                     accepted: 0,
@@ -433,12 +458,17 @@
                         const startTime = performance.now();
                         try {
                             const data = JSON.parse(event.data);
+                            console.log('Received data:', data); // Debug logging
                             if (data.error) {
+                                console.log('Server error:', data.error);
                                 this.showError(data.error);
                             } else if (data.suggestions) {
+                                console.log('Suggestions received:', data.suggestions);
                                 this.displaySuggestions(data.suggestions);
                                 this.stats.suggestionsMade++;
                                 this.updateStats();
+                            } else {
+                                console.log('No suggestions in response:', data);
                             }
                         } catch (e) {
                             console.error('Error parsing WebSocket message:', e);
@@ -530,7 +560,10 @@
             }
 
             requestSuggestions(text) {
-                if (!this.isConnected) return;
+                if (!this.isConnected) {
+                    console.log('Not connected to server');
+                    return;
+                }
 
                 const payload = {
                     text: text,
@@ -538,6 +571,7 @@
                     max_words: 5
                 };
 
+                console.log('Sending request:', payload); // Debug logging
                 try {
                     this.ws.send(JSON.stringify(payload));
                 } catch (error) {
@@ -547,17 +581,40 @@
             }
 
             displaySuggestions(suggestions) {
+                console.log('Displaying suggestions:', suggestions); // Debug logging
                 if (!suggestions || suggestions.length === 0) {
+                    console.log('No suggestions to display, clearing');
                     this.clearSuggestions();
                     return;
                 }
 
+                console.log('Adding suggestions to container');
                 this.suggestionsContainer.innerHTML = '';
                 
                 suggestions.forEach((suggestion, index) => {
                     const suggestionElement = document.createElement('div');
                     suggestionElement.className = 'suggestion';
-                    suggestionElement.textContent = suggestion;
+                    
+                    // Determine suggestion type and add appropriate styling
+                    const isPhrase = suggestion.includes(' ') && suggestion.split(' ').length > 1;
+                    const isWordCompletion = suggestion.length > 0 && !suggestion.includes(' ');
+                    
+                    if (isPhrase) {
+                        suggestionElement.classList.add('phrase-suggestion');
+                        suggestionElement.innerHTML = `
+                            <span class="suggestion-text">${suggestion}</span>
+                            <span class="suggestion-type">Complete phrase</span>
+                        `;
+                    } else if (isWordCompletion) {
+                        suggestionElement.classList.add('word-suggestion');
+                        suggestionElement.innerHTML = `
+                            <span class="suggestion-text">${suggestion}</span>
+                            <span class="suggestion-type">Word completion</span>
+                        `;
+                    } else {
+                        suggestionElement.textContent = suggestion;
+                    }
+                    
                     suggestionElement.addEventListener('click', () => this.acceptSuggestion(suggestion));
                     
                     // Add keyboard accessibility
@@ -582,25 +639,40 @@
                 const beforeCursor = text.substring(0, cursorPos);
                 const afterCursor = text.substring(cursorPos);
                 
-                // Check if we're in the middle of typing a word
-                const words = beforeCursor.split(/\s+/);
-                const lastWord = words[words.length - 1];
-                const isPartialWord = !beforeCursor.endsWith(' ');
-                
+                // Improved word detection logic
+                const isPartialWord = this.isCurrentlyTypingWord(beforeCursor);
                 let newText;
-                if (isPartialWord && lastWord) {
-                    // Replace the partial word
-                    const beforeLastWord = beforeCursor.substring(0, beforeCursor.lastIndexOf(lastWord));
-                    newText = beforeLastWord + suggestion + ' ' + afterCursor;
+                let newCursorPos;
+                
+                if (isPartialWord) {
+                    // Find the current partial word
+                    const wordMatch = beforeCursor.match(/(\w+)$/);
+                    const currentWord = wordMatch ? wordMatch[1] : '';
+                    const beforeWord = beforeCursor.substring(0, beforeCursor.length - currentWord.length);
+                    
+                    if (suggestion.includes(' ')) {
+                        // Complete phrase suggestion - replace current word with phrase
+                        newText = beforeWord + suggestion + ' ' + afterCursor;
+                        newCursorPos = beforeWord.length + suggestion.length + 1;
+                    } else {
+                        // Single word completion - replace current word
+                        newText = beforeWord + suggestion + ' ' + afterCursor;
+                        newCursorPos = beforeWord.length + suggestion.length + 1;
+                    }
                 } else {
-                    // Add as new word
-                    newText = beforeCursor + suggestion + ' ' + afterCursor;
+                    // Not typing a word - add suggestion
+                    if (suggestion.includes(' ')) {
+                        // Complete phrase suggestion
+                        newText = beforeCursor + suggestion + ' ' + afterCursor;
+                        newCursorPos = beforeCursor.length + suggestion.length + 1;
+                    } else {
+                        // Single word
+                        newText = beforeCursor + suggestion + ' ' + afterCursor;
+                        newCursorPos = beforeCursor.length + suggestion.length + 1;
+                    }
                 }
                 
                 textarea.value = newText;
-                
-                // Position cursor after the accepted word
-                const newCursorPos = beforeCursor.length + suggestion.length + (isPartialWord ? 0 : 1);
                 textarea.setSelectionRange(newCursorPos, newCursorPos);
                 textarea.focus();
                 
@@ -615,10 +687,20 @@
                 }, 100);
             }
 
+            isCurrentlyTypingWord(text) {
+                // Check if the last character is part of a word being typed
+                if (text.length === 0) return false;
+                
+                const lastChar = text[text.length - 1];
+                return /[a-zA-Z]/.test(lastChar);
+            }
+
             acceptTopSuggestion() {
                 const firstSuggestion = this.suggestionsContainer.querySelector('.suggestion:first-child');
                 if (firstSuggestion) {
-                    this.acceptSuggestion(firstSuggestion.textContent);
+                    // Extract text content properly
+                    const suggestionText = firstSuggestion.querySelector('.suggestion-text')?.textContent || firstSuggestion.textContent;
+                    this.acceptSuggestion(suggestionText);
                 }
             }
 
